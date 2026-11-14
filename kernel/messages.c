@@ -7,6 +7,7 @@
 
 #include "messages.h"
 #include <kstdio.h>
+#include <stringutils.h>
 
 /* Cria 8 filas de mensagem */
 static struct msg_queue msg_queues[MAX_MSG_QUEUES] = {0};
@@ -79,10 +80,7 @@ int _insert_msg(int qid, struct msg *temp_msg) {
 
   /* tenta inserir a mensagem na fila */
   int msg_index = _get_msg_index(qid);
-  msg_queues[qid].msgs[msg_index].size = temp_msg->size;
-  msg_queues[qid].msgs[msg_index].type = temp_msg->type;
-  for (unsigned i = 0; i < temp_msg->size; i++)
-    msg_queues[qid].msgs[msg_index].buf[i] = temp_msg->buf[i];
+  memcpy(&msg_queues[qid].msgs[msg_index], temp_msg, sizeof(struct msg));
 
   msg_queues[qid].count++;
   msg_queues[qid].tail = msg_index + 1;
@@ -100,10 +98,7 @@ int sys_msgsnd(int qid, const void *buf, unsigned size, int type) {
   struct msg temp_msg;
   temp_msg.size = size;
   temp_msg.type = type;
-  const unsigned char *bytes = buf;
-  for (unsigned i = 0; i < size; i++) {
-    temp_msg.buf[i] = bytes[i];
-  }
+  memcpy(temp_msg.buf, buf, sizeof(void));
 
   #pragma region SECAO_CRITICA
   /* tenta inserir a mensagem na fila */
