@@ -8,9 +8,31 @@
 #include "messages.h"
 #include <kstdio.h>
 #include <stringutils.h>
+#include <types.h>
 
 /* Cria 8 filas de mensagem */
 static struct msg_queue msg_queues[MAX_MSG_QUEUES] = {0};
+
+/* funcoes de erro */
+
+int check_msg_send(int qid, const void *buf, unsigned size, int type) {
+  if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
+  if (!msg_queues[qid].used) return ERR_FILA_NAO_INICIALIZADA;
+  if (qid == ERR_TABELA_CHEIA) return ERR_TABELA_CHEIA;
+  if (size > 0 && buf == NULL) return ERR_BUF_INVALIDO;
+  if (size > MAX_MSG_SIZE || size < 0) return ERR_TAM_MSG_INVALIDO;
+
+  return 0;
+}
+
+int check_msg_receive(int qid, const void *buf, unsigned size, int type) {
+  if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
+  if (!msg_queues[qid].used) return ERR_FILA_NAO_INICIALIZADA;
+  if (buf == NULL) return ERR_BUF_INVALIDO;
+  if (size < 0) return ERR_TAM_MSG_INVALIDO;
+
+  return 0;
+}
 
 int sys_msgget(int key) {
   int free_slot = -1;
@@ -37,76 +59,120 @@ int sys_msgget(int key) {
   return -1;
 }
 
-int _msg_error_cases(unsigned size, const void *buf) {
-  if (size == 0) {
-    kprintf("ERRO NA MENSAGEM: mensagem sem conteudo.\n", (int) MAX_MSG_SIZE);
-    return 1;
-  }
-
-  if (size > MAX_MSG_SIZE) {
-    kprintf("ERRO NA MENSAGEM: mensagem maior que %d bytes.\n", (int) MAX_MSG_SIZE);
-    return 1;
-  }
-  
-  if (!buf) {
-    kprintf("ERRO NA MENSAGEM: buffer com conteudo ausente.\n", (int) MAX_MSG_SIZE);
-    return 1;
-  }
-
-  return 0;
-}
-
-int _send_error_cases(int qid) {
-  /* ERRO NO ENVIO DE MENSAGEM: tabela cheia */
-  if (qid == -1) return 1;
-
-  /* ERRO NO ENVIO DE MENSAGEM: fila (qid) atingiu o maximo de mensagens */
-  if (msg_queues[qid].count == MAX_MSG) return 1;
-
-  return 0;
-}
-
-int _get_msg_index(int qid) {
-  int msg_index = msg_queues[qid].tail;
-  if (msg_index == MAX_MSG) { /* vai para o 'inicio' da fila circular */
-    msg_index = 0;
-  }
-
-  return msg_index;
-}
-
-int _insert_msg(int qid, struct msg *temp_msg) {
-  if (_send_error_cases(qid)) return -1;
-
-  /* tenta inserir a mensagem na fila */
-  int msg_index = _get_msg_index(qid);
-  memcpy(&msg_queues[qid].msgs[msg_index], temp_msg, sizeof(struct msg));
-
-  msg_queues[qid].count++;
-  msg_queues[qid].tail = msg_index + 1;
-
-  return 0;
+// Essa funcao eh pra fechar uma fila que estava em uso (simples, considera que quando ela for aberta de novo seu conteudo vai ser substituido por isso so mexe na variavel used)
+// TODO: adicionar em messages.h
+int sys_msgclose(int qid) {
+  msg_queues[qid].used = 0;
 }
 
 int sys_msgsnd(int qid, const void *buf, unsigned size, int type) {
-  if (_msg_error_cases(size, buf)) {
-    kprintf("Mensagem %d nao enviada", qid);
-    return -1;
+  /* checa os erros de envio */
+  int error = check_msg_send(qid, buf, size, type);
+  if (error != 0) {
+    return error;
   }
 
   /* salvamos as informacoes em um endereco temporario */
   struct msg temp_msg;
   temp_msg.size = size;
   temp_msg.type = type;
-  memcpy(temp_msg.buf, buf, sizeof(void));
+  memcpy(temp_msg.buf, buf, size); // antes era "sizeof(void)" ao inves de "size", mas sizeof(void) == 1, entao so copiava 1 byte
 
   #pragma region SECAO_CRITICA
   /* tenta inserir a mensagem na fila */
-  int out = _insert_msg(qid, &temp_msg);
+  int out = msgq_insert(&msg_queues[qid], &temp_msg);
   #pragma endregion
-
-  if (out == -1)
-    kprintf("Mensagem %d nao enviada", qid);
 
   return out;
 }
+
+int sys_msgrcv(int qid, void *buf, unsigned size, int type) {
+  /* checa os erros de recebimento */
+  int error = check_msg_receive(qid, buf, size, type);
+  if (error != 0) {
+    return error;
+  }
+
+  struct msg_queue *q = &msg_queues[qid];
+  struct msg m;
+
+  #pragma region SECAO_CRITICA
+  /* busca, checagem de tamanho e remocao juntas: entre elas a fila nao pode mudar */
+  if (q->count == 0) { /* fila vazia: nao ha mensagem no head para ler */
+    return ERR_FILA_VAZIA;
+  }
+
+  int pos = q->head; /* default: pega a primeira mensagem da fila */
+  if (type > 0) {    /* se o tipo for maior que 0, procura a primeira mensagem do tipo especificado */
+    pos = msgq_find(q, type);
+    if (pos < 0) {   /* se nao encontrou, retorna erro */
+      return pos;
+    }
+  }
+
+  if (q->msgs[pos].size > size) { /* buffer menor que a mensagem: erro, mensagem fica na fila */
+    return ERR_TAM_BUF_PEQUENO;
+  }
+
+  error = msgq_remove(q, pos, &m);
+  if (error != 0) {
+    return error;
+  }
+  #pragma endregion
+
+  memcpy(buf, m.buf, m.size); /* copia a mensagem (copia local m) para o buffer do processo */
+
+  return m.size;
+}
+
+/*
+ * ESPECIFICACAO: msgsnd / msgrcv
+ *
+ * A fila e circular e FIFO: msgsnd insere no tail (fim), msgrcv retira
+ * do head (inicio, mensagem mais antiga).
+ *
+ * O parametro 'size' tem papel diferente em cada chamada:
+ *   - msgsnd: tamanho da mensagem enviada (0 <= size <= MAX_MSG_SIZE).
+ *   - msgrcv: capacidade do buffer que vai receber a mensagem.
+ * Toda mensagem tem no maximo MAX_MSG_SIZE (64) bytes, entao quem recebe
+ * com um buffer de MAX_MSG_SIZE bytes nunca cai em "buffer pequeno".
+ *
+ * ---------------------------------------------------------------------
+ * int sys_msgsnd(int qid, const void *buf, unsigned size, int type)
+ *
+ * Insere uma mensagem no fim da fila qid. Retorna 0 em caso de sucesso.
+ *
+ * Erros:
+ *   - qid invalido: qid < 0, qid >= MAX_MSG_QUEUES ou fila nao criada
+ *     por msgget (used == 0).
+ *   - fila cheia: count == MAX_MSG.
+ *   - mensagem grande: size > MAX_MSG_SIZE.
+ *   - buf NULL com size > 0. (size == 0 e permitido: mensagem vazia,
+ *     so o type carrega informacao.)
+ *   - type <= 0: type deve ser positivo, pois 0 e reservado no msgrcv.
+ *
+ * ---------------------------------------------------------------------
+ * int sys_msgrcv(int qid, void *buf, unsigned size, int type)
+ *
+ * Retira uma mensagem da fila qid e copia para buf.
+ * Retorna o numero de bytes copiados (o receptor precisa disso, pois
+ * 'size' e a capacidade do buffer, nao o tamanho da mensagem).
+ *
+ * Selecao pelo type:
+ *   - type == 0: retira a primeira mensagem da fila (qualquer tipo).
+ *   - type > 0:  retira a primeira (mais antiga) mensagem daquele tipo.
+ *     Pode estar no meio da fila: as seguintes sao deslocadas para
+ *     fechar o buraco. (Versao minima pode implementar so type == 0.)
+ *
+ * Erros:
+ *   - qid invalido: mesma checagem do msgsnd.
+ *   - buf NULL.
+ *   - fila vazia ou nenhuma mensagem do type pedido. Por enquanto nao
+ *     bloqueia: retorna erro na hora (bloquear depende do scheduler).
+ *   - buffer pequeno: size < tamanho da mensagem. Retorna erro e a
+ *     mensagem continua na fila (nao trunca).
+ *
+ * ---------------------------------------------------------------------
+ * PENDENCIA: validar se buf aponta para memoria do proprio processo
+ * (nao NULL nao basta; poderia apontar para memoria do kernel).
+ */
