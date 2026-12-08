@@ -21,6 +21,15 @@ Syscall_Table:
     .word read_handler
     .word write_handler
     .word waitpid_handler
+    .word sleep_handler
+    .word sem_open_handler
+    .word sem_post_handler
+    .word sem_wait_handler
+    .word sem_destroy_handler
+    .word shm_create_handler
+    .word shm_map_handler
+    .word shm_unmap_handler
+    .word shm_destroy_handler
     .word msgget_handler
     .word msgsnd_handler
     .word msgrcv_handler
@@ -62,6 +71,50 @@ waitpid_handler:
     bl sys_waitpid
     pop {pc}
 
+sleep_handler:
+    push {lr}
+    bl sys_sleep
+    pop {pc}   
+
+sem_open_handler:
+    push {lr}
+    bl sys_sem_open
+    pop {pc}
+   
+sem_post_handler:
+    push {lr}
+    bl sys_sem_post
+    pop {pc}
+
+sem_wait_handler:
+    push {lr}
+    bl sys_sem_wait
+    pop {pc}
+
+sem_destroy_handler:
+    push {lr}
+    bl sys_sem_destroy
+    pop {pc}
+
+shm_create_handler:
+    push {lr}
+    bl sys_shm_create
+    pop {pc}
+
+shm_map_handler:
+    push {lr}
+    bl sys_shm_map
+    pop {pc}
+
+shm_unmap_handler:
+    push {lr}
+    bl sys_shm_unmap
+    pop {pc}
+
+shm_destroy_handler:
+    push {lr}
+    bl sys_shm_destroy
+    
 msgget_handler:
     push {lr}
     bl sys_msgget
@@ -88,7 +141,7 @@ msgclose_handler:
 
 .align 2
 syscall_Handler:
-    cmp r7, #11                    @ 11 é a quantidade de syscalls (0 a 10)
+    cmp r7, #20                    @ 20 é a quantidade de syscalls (0 a 19)
     bhs syscall_end                @ Branch se Higher or Same para o fim
 
     @ usa r12 e nao r3: r0-r3 carregam os argumentos (msgsnd/msgrcv usam 4)
