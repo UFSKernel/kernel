@@ -30,7 +30,10 @@ Syscall_Table:
     .word shm_map_handler
     .word shm_unmap_handler
     .word shm_destroy_handler
-
+    .word msgget_handler
+    .word msgsnd_handler
+    .word msgrcv_handler
+    .word msgclose_handler
 
 
 abort_handler:
@@ -111,6 +114,25 @@ shm_unmap_handler:
 shm_destroy_handler:
     push {lr}
     bl sys_shm_destroy
+    
+msgget_handler:
+    push {lr}
+    bl sys_msgget
+    pop {pc}
+
+msgsnd_handler:
+    push {lr}
+    bl sys_msgsnd
+    pop {pc}
+
+msgrcv_handler:
+    push {lr}
+    bl sys_msgrcv
+    pop {pc}
+
+msgclose_handler:
+    push {lr}
+    bl sys_msgclose
     pop {pc}
 
 .global syscall_Handler
@@ -119,12 +141,13 @@ shm_destroy_handler:
 
 .align 2
 syscall_Handler:
-    cmp r7, #15                    @ 16 é a quantidade de syscalls (0 a 15)
+    cmp r7, #20                    @ 20 é a quantidade de syscalls (0 a 19)
     bhs syscall_end                @ Branch se Higher or Same para o fim
 
-    ldr r3, =Syscall_Table         @ carrega a tabela
-    ldr r3, [r3, r7, LSL #2]       @ calcula o endereço lendo o R7 (R7 * 4)
-    bx r3                          @ pula para o handler
+    @ usa r12 e nao r3: r0-r3 carregam os argumentos (msgsnd/msgrcv usam 4)
+    ldr r12, =Syscall_Table        @ carrega a tabela
+    ldr r12, [r12, r7, LSL #2]     @ calcula o endereço lendo o R7 (R7 * 4)
+    bx r12                         @ pula para o handler
 
 syscall_end:
     bx lr

@@ -1,4 +1,5 @@
 #include <stringutils.h>
+#include <types.h>
 
 // Implementacao basica do strcomp
 int strcmp(const char *s1, const char *s2) {
@@ -48,4 +49,39 @@ char* strcpy(char* dest, char* origem){
   *dest = '\0';
 
   return inicio;
+}
+void* memcpy(void* restrict dest, const void* restrict src, size_t count) {
+  /* 
+   * DISCLAIMER
+   * memcpy(), assim como em sistemas comuns, nao suporta sobreposicao de buffers.
+   * Dessa forma, espere comportamentos imprevisiveis caso opte por tentar fazer
+   * isso.
+   * 
+   * PARAMETROS
+   * dest  - ponteiro para o objeto que recebera a copia
+   * src   - ponteiro para o objeto copiado
+   * count - numero de bytes a ser copiado
+   */
+  size_t i;
+
+  // copia rapida (4 bytes)
+  if ((uintptr_t)dest % sizeof(long) == 0 &&
+      (uintptr_t)src  % sizeof(long) == 0 &&
+      count % sizeof(long) == 0) {
+    long* d       = dest;
+    const long* s = src;
+
+    for (i = 0; i < count / sizeof(long); i++)
+      d[i] = s[i];
+  }
+  // copia lenta
+  else {
+    char* d       = dest;
+    const char* s = src;
+
+    for (i = 0; i < count; i++)
+      d[i] = s[i];
+  }
+
+  return dest;
 }

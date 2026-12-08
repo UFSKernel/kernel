@@ -7,9 +7,33 @@
 
 #include "messages.h"
 #include <kstdio.h>
+#include <stringutils.h>
+#include <types.h>
 
 /* Cria 8 filas de mensagem */
 static struct msg_queue msg_queues[MAX_MSG_QUEUES] = {0};
+
+/* funcoes de erro */
+
+int check_msg_send(int qid, const void *buf, unsigned size, int type) {
+  if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
+  if (!msg_queues[qid].used) return ERR_FILA_NAO_INICIALIZADA;
+  if (size > 0 && buf == NULL) return ERR_BUF_INVALIDO;
+  if (size > MAX_MSG_SIZE) return ERR_TAM_MSG_INVALIDO; /* size e unsigned: nunca e negativo */
+  if (type <= 0) return ERR_TIPO_INVALIDO;              /* 0 e reservado no msgrcv (qualquer tipo) */
+
+  return 0;
+}
+
+int check_msg_receive(int qid, const void *buf, unsigned size, int type) {
+  if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
+  if (!msg_queues[qid].used) return ERR_FILA_NAO_INICIALIZADA;
+  if (buf == NULL) return ERR_BUF_INVALIDO;
+  if (type < 0) return ERR_TIPO_INVALIDO; /* 0 = qualquer tipo, > 0 = tipo especifico */
+  (void)size; /* comparado com o tamanho da mensagem em sys_msgrcv, depois de acha-la */
+
+  return 0;
+}
 
 int sys_msgget(int key) {
   int free_slot = -1;
@@ -33,80 +57,72 @@ int sys_msgget(int key) {
   }
 
   /* nao ha espacos livre na tabela: retorna erro */
-  return -1;
+  return ERR_TABELA_CHEIA;
 }
 
-int _send_error_cases(int qid, unsigned size, const void *buf) {
-  if (qid == -1) {
-    kprintf("ERRO NO ENVIO DE MENSAGEM: tabela cheia.\n");
-    return 1;
-  }
-
-  if (msg_queues[qid].count == MAX_MSG) {
-    kprintf("ERRO NO ENVIO DE MENSAGEM: fila %d atingiu o maximo de mensagens.\n", qid);
-    return 1;
-  }
-
-  if (size == 0) {
-    kprintf("ERRO NO ENVIO DE MENSAGEM: mensagem sem conteudo.\n", (int) MAX_MSG_SIZE);
-    return 1;
-  }
-
-  if (size > MAX_MSG_SIZE) {
-    kprintf("ERRO NO ENVIO DE MENSAGEM: mensagem maior que %d bytes.\n", (int) MAX_MSG_SIZE);
-    return 1;
-  }
-
-  if (!buf) {
-    kprintf("ERRO NO ENVIO DE MENSAGEM: buffer com conteudo ausente.\n", (int) MAX_MSG_SIZE);
-    return 1;
-  }
-
-  return 0;
-}
-
-int _get_msg_index(int qid) {
-  int msg_index = msg_queues[qid].tail;
-  if (msg_index == MAX_MSG) { /* vai para o 'inicio' da fila circular */
-    msg_index = 0;
-  }
-
-  return msg_index;
-}
-
-int _insert_msg(int qid, int msg_index, const void *buf, unsigned size, int type) {
-  struct msg *msg_array = msg_queues[qid].msgs;
-
-  /* insercao */
-  msg_array[msg_index].type = type;
-  msg_array[msg_index].size = size;
-
-  const unsigned char *bytes = buf;
-  for (unsigned i = 0; i < size; i++) {
-    msg_array[msg_index].buf[i] = bytes[i];
-  }
-
+// Essa funcao eh pra fechar uma fila que estava em uso (simples, considera que quando ela for aberta de novo seu conteudo vai ser substituido por isso so mexe na variavel used)
+int sys_msgclose(int qid) {
+  if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
+  msg_queues[qid].used = 0;
   return 0;
 }
 
 int sys_msgsnd(int qid, const void *buf, unsigned size, int type) {
-  if (_send_error_cases(qid, size, buf)) {
-    kprintf("Mensagem %d nao enviada", qid);
-    return -1;
+  /* checa os erros de envio */
+  int error = check_msg_send(qid, buf, size, type);
+  if (error != 0) {
+    return error;
   }
 
+  /* salvamos as informacoes em um endereco temporario */
+  struct msg temp_msg;
+  temp_msg.size = size;
+  temp_msg.type = type;
+  memcpy(temp_msg.buf, buf, size); // antes era "sizeof(void)" ao inves de "size", mas sizeof(void) == 1, entao so copiava 1 byte
+
+  #pragma region SECAO_CRITICA
   /* tenta inserir a mensagem na fila */
-  int* tail = &msg_queues[qid].tail;
-  unsigned* count = &msg_queues[qid].count;
-
-  int msg_index = _get_msg_index(qid);
-  int out = _insert_msg(qid, msg_index, buf, size, type);
-
-  if (out == 0) {
-    /* atualizacao das informacoes da fila */
-    (*count)++;
-    (*tail) = (*tail + 1) % MAX_MSG;
-  }
+  int out = msgq_insert(&msg_queues[qid], &temp_msg);
+  #pragma endregion
 
   return out;
+}
+
+int sys_msgrcv(int qid, void *buf, unsigned size, int type) {
+  /* checa os erros de recebimento */
+  int error = check_msg_receive(qid, buf, size, type);
+  if (error != 0) {
+    return error;
+  }
+
+  struct msg_queue *q = &msg_queues[qid];
+  struct msg m;
+
+  #pragma region SECAO_CRITICA
+  /* busca, checagem de tamanho e remocao juntas: entre elas a fila nao pode mudar */
+  if (q->count == 0) { /* fila vazia: nao ha mensagem no head para ler */
+    return ERR_FILA_VAZIA;
+  }
+
+  int pos = q->head; /* default: pega a primeira mensagem da fila */
+  if (type > 0) {    /* se o tipo for maior que 0, procura a primeira mensagem do tipo especificado */
+    pos = msgq_find(q, type);
+    if (pos < 0) {   /* se nao encontrou, retorna erro */
+      return pos;
+    }
+  }
+
+  if (q->msgs[pos].size > size) { /* buffer menor que a mensagem: erro, mensagem fica na fila */
+    return ERR_TAM_BUF_PEQUENO;
+  }
+
+  error = msgq_remove(q, pos, &m);
+  if (error != 0) {
+    return error;
+  }
+  #pragma endregion
+
+  memcpy(buf, m.buf, m.size); /* copia a mensagem (copia local m) para o buffer do processo */
+
+  return m.size;
 }

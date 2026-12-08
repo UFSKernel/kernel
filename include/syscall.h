@@ -21,4 +21,10 @@ int sleep(uint32_t time);
 int read(char* buffer, unsigned max_len);
 int write(char* buffer, unsigned max_len);
 
+/* mensagens (IPC) */
+int msgget(int key);
+int msgsnd(int qid, const void *buf, unsigned size, int type);
+int msgrcv(int qid, void *buf, unsigned size, int type);
+int msgclose(int qid);
+
 #endif // SYSCALL_H

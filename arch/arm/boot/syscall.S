@@ -16,7 +16,10 @@
 .equ SYS_SHM_MAP, 13
 .equ SYS_SHM_UNMAP, 14
 .equ SYS_SHM_DESTROY, 15
-
+.equ SYS_MSGGET, 16
+.equ SYS_MSGSND, 17
+.equ SYS_MSGRCV, 18
+.equ SYS_MSGCLOSE, 19
 .text
 
 
@@ -154,6 +157,43 @@ shm_destroy:
     SVC #0
     pop {r7, pc}
 
+
+
+// chamadas de mensagens (IPC)
+.global msgget
+.type msgget, %function
+msgget:
+    push {r7, lr}
+    mov r7, #SYS_MSGGET
+    SVC #0
+    pop {r7, pc}
+
+
+.global msgsnd
+.type msgsnd, %function
+msgsnd:
+    push {r7, lr}
+    mov r7, #SYS_MSGSND
+    SVC #0
+    pop {r7, pc}
+
+
+.global msgrcv
+.type msgrcv, %function
+msgrcv:
+    push {r7, lr}
+    mov r7, #SYS_MSGRCV
+    SVC #0
+    pop {r7, pc}
+
+
+.global msgclose
+.type msgclose, %function
+msgclose:
+    push {r7, lr}
+    mov r7, #SYS_MSGCLOSE
+    SVC #0
+    pop {r7, pc}
 
 /*
 
