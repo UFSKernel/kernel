@@ -9,6 +9,7 @@ program program_table[] = {
     {"count", "Conta de 1 até o número passado como argumento.", prog_count},
     {"prime", "Imprime os n primeiros números primos.", prog_prime},
     {"multitask", "Exemplo de paralelismo.", prog_multitask},
+    {"memcopy", "Copia conteúdo do argumento para uma variável.", prog_memcpy},
     {"exit", "Desliga o sistema.", prog_exit},
     {"help", "Imprime os comandos do sistema.", prog_help},
     {"evento", "Imprime o visual de evento do UFSKernel.", prog_evento},
@@ -118,6 +119,36 @@ void prog_multitask(int argc, char** argv) {
     
     puts("Todos os filhos terminaram. Pai saindo.\n");
     exit();
+}
+
+void prog_memcpy(int argc, char** argv) {
+    if (argc < 2) {
+        puts("Esse programa espera pelo menos um argumento.\n");
+        puts("OBS: Todo conteúdo após o comando será copiado para uma variável.\n");
+        exit();
+    }
+
+    char copia[100];
+    size_t usados = 0;
+    copia[0] = '\0';
+    printf("Antes da cópia: %s\n", copia);
+
+    for (int i = 1; i < argc; i++) {
+        size_t n = (size_t)strlen(argv[i]);
+        size_t separador = (i > 1);
+
+        if (usados + separador + n >= sizeof copia) {
+            puts("Argumentos não cabem em copia.\n");
+            return;
+        }
+
+        if (separador) copia[usados++] = ' ';
+        memcpy(copia + usados, argv[i], n);
+        usados += n;
+    }
+
+    copia[usados] = '\0';
+    printf("Depois da cópia: %s\n", copia);
 }
 
 void prog_exit(int argc, char** argv) {
