@@ -7,6 +7,16 @@
 .equ SYS_READ, 4
 .equ SYS_WRITE, 5
 .equ SYS_WAITPID, 6
+.equ SYS_SLEEP, 7
+.equ SYS_SEM_OPEN, 8
+.equ SYS_SEM_POST, 9
+.equ SYS_SEM_WAIT, 10
+.equ SYS_SEM_DESTROY, 11
+.equ SYS_SHM_CREATE, 12
+.equ SYS_SHM_MAP, 13
+.equ SYS_SHM_UNMAP, 14
+.equ SYS_SHM_DESTROY, 15
+
 .text
 
 
@@ -71,6 +81,79 @@ waitpid:
     mov r7, #SYS_WAITPID
     SVC #0
     pop {r7, pc}
+
+.global sleep
+.type sleep, %function
+sleep:
+    push {r7, lr}
+    mov r7, #SYS_SLEEP
+    SVC #0
+    pop {r7, pc}
+
+.global sem_open
+.type sem_open, %function
+sem_open:
+    push {r7, lr}
+    mov r7, #SYS_SEM_OPEN
+    SVC #0
+    pop {r7, pc}
+
+.global sem_post
+.type sem_post, %function
+sem_post:
+    push {r7, lr}
+    mov r7, #SYS_SEM_POST
+    SVC #0
+    pop {r7, pc}
+
+.global sem_wait
+.type sem_wait, %function
+sem_wait:
+    push {r7, lr}
+    mov r7, #SYS_SEM_WAIT
+    SVC #0
+    pop {r7, pc}
+
+.global sem_destroy
+.type sem_destroy, %function
+sem_destroy:
+    push {r7, lr}
+    mov r7, #SYS_SEM_DESTROY
+    SVC #0
+    pop {r7, pc}
+
+.global shm_create
+.type shm_create, %function
+shm_create:
+    push {r7, lr}
+    mov r7, #SYS_SHM_CREATE
+    SVC #0
+    pop {r7, pc}
+
+.global shm_map
+.type shm_map, %function
+shm_map:
+    push {r7, lr}
+    mov r7, #SYS_SHM_MAP
+    SVC #0
+    pop {r7, pc}
+
+.global shm_unmap
+.type shm_unmap, %function
+shm_unmap:
+    push {r7, lr}
+    mov r7, #SYS_SHM_UNMAP
+    SVC #0
+    pop {r7, pc}
+
+.global shm_destroy
+.type shm_destroy, %function
+shm_destroy:
+    push {r7, lr}
+    mov r7, #SYS_SHM_DESTROY
+    SVC #0
+    pop {r7, pc}
+
 
 /*
 

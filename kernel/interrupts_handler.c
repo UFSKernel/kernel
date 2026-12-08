@@ -45,7 +45,8 @@ void gic_config_interrupt(uint32_t irq, int edge_triggered) {
   if (edge_triggered) GICD_ICFGR[reg_index] |= (0b10 << shift);
 }
 
-void enable_cpu_interrupts(void) { __asm__ volatile("cpsie i"); }
+void enable_cpu_interrupts(void) {__asm__ volatile("cpsie i"); }
+void disable_cpu_interrupts(void) {__asm__ volatile("cpsid i"); }
 
 void irq_dispatcher_c(void) {
   uint32_t irq_id = GICC_IAR & BIT_MASK(10); // Pega ID da interrupção do registrador

@@ -21,6 +21,16 @@ Syscall_Table:
     .word read_handler
     .word write_handler
     .word waitpid_handler
+    .word sleep_handler
+    .word sem_open_handler
+    .word sem_post_handler
+    .word sem_wait_handler
+    .word sem_destroy_handler
+    .word shm_create_handler
+    .word shm_map_handler
+    .word shm_unmap_handler
+    .word shm_destroy_handler
+
 
 
 abort_handler:
@@ -58,13 +68,58 @@ waitpid_handler:
     bl sys_waitpid
     pop {pc}
 
+sleep_handler:
+    push {lr}
+    bl sys_sleep
+    pop {pc}   
+
+sem_open_handler:
+    push {lr}
+    bl sys_sem_open
+    pop {pc}
+   
+sem_post_handler:
+    push {lr}
+    bl sys_sem_post
+    pop {pc}
+
+sem_wait_handler:
+    push {lr}
+    bl sys_sem_wait
+    pop {pc}
+
+sem_destroy_handler:
+    push {lr}
+    bl sys_sem_destroy
+    pop {pc}
+
+shm_create_handler:
+    push {lr}
+    bl sys_shm_create
+    pop {pc}
+
+shm_map_handler:
+    push {lr}
+    bl sys_shm_map
+    pop {pc}
+
+shm_unmap_handler:
+    push {lr}
+    bl sys_shm_unmap
+    pop {pc}
+
+shm_destroy_handler:
+    push {lr}
+    bl sys_shm_destroy
+    pop {pc}
+
 .global syscall_Handler
 .type syscall_Handler, %function
 .extern serial_puts
 
 .align 2
 syscall_Handler:
-    cmp r7, #7                     @ 7 é a quantidade de syscalls (0 a 6)
+    cmp r7, #15                    @ 16 é a quantidade de syscalls (0 a 15)
     bhs syscall_end                @ Branch se Higher or Same para o fim
 
     ldr r3, =Syscall_Table         @ carrega a tabela

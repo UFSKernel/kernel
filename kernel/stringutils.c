@@ -35,3 +35,17 @@ int atoi(char* str) {
 
   return sign * result;
 }
+
+char* strcpy(char* dest, char* origem){
+  char* inicio = dest;
+
+  while(*origem != '\0'){
+    *dest = *origem;
+    dest++;
+    origem++;
+  }
+  
+  *dest = '\0';
+
+  return inicio;
+}
