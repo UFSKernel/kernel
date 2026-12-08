@@ -21,6 +21,10 @@ Syscall_Table:
     .word read_handler
     .word write_handler
     .word waitpid_handler
+    .word msgget_handler
+    .word msgsnd_handler
+    .word msgrcv_handler
+    .word msgclose_handler
 
 
 abort_handler:
@@ -58,18 +62,39 @@ waitpid_handler:
     bl sys_waitpid
     pop {pc}
 
+msgget_handler:
+    push {lr}
+    bl sys_msgget
+    pop {pc}
+
+msgsnd_handler:
+    push {lr}
+    bl sys_msgsnd
+    pop {pc}
+
+msgrcv_handler:
+    push {lr}
+    bl sys_msgrcv
+    pop {pc}
+
+msgclose_handler:
+    push {lr}
+    bl sys_msgclose
+    pop {pc}
+
 .global syscall_Handler
 .type syscall_Handler, %function
 .extern serial_puts
 
 .align 2
 syscall_Handler:
-    cmp r7, #7                     @ 7 é a quantidade de syscalls (0 a 6)
+    cmp r7, #11                    @ 11 é a quantidade de syscalls (0 a 10)
     bhs syscall_end                @ Branch se Higher or Same para o fim
 
-    ldr r3, =Syscall_Table         @ carrega a tabela
-    ldr r3, [r3, r7, LSL #2]       @ calcula o endereço lendo o R7 (R7 * 4)
-    bx r3                          @ pula para o handler
+    @ usa r12 e nao r3: r0-r3 carregam os argumentos (msgsnd/msgrcv usam 4)
+    ldr r12, =Syscall_Table        @ carrega a tabela
+    ldr r12, [r12, r7, LSL #2]     @ calcula o endereço lendo o R7 (R7 * 4)
+    bx r12                         @ pula para o handler
 
 syscall_end:
     bx lr

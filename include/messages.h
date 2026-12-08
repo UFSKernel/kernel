@@ -14,6 +14,7 @@
 #define ERR_MSG_NAO_ENCONTRADA -8
 #define ERR_FILA_VAZIA -9
 #define ERR_TAM_BUF_PEQUENO -10
+#define ERR_TIPO_INVALIDO -11
 
 struct msg {
 	int type;
@@ -37,6 +38,7 @@ struct msg_queue {
 int sys_msgget(int key);
 int sys_msgsnd(int qid, const void *buf, unsigned size, int type);
 int sys_msgrcv(int qid, void *buf, unsigned size, int type);
+int sys_msgclose(int qid);
 int check_msg_send(int qid, const void *buf, unsigned size, int type);
 int check_msg_receive(int qid, const void *buf, unsigned size, int type);
 
