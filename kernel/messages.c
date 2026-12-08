@@ -18,9 +18,9 @@ static struct msg_queue msg_queues[MAX_MSG_QUEUES] = {0};
 int check_msg_send(int qid, const void *buf, unsigned size, int type) {
   if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
   if (!msg_queues[qid].used) return ERR_FILA_NAO_INICIALIZADA;
-  if (qid == ERR_TABELA_CHEIA) return ERR_TABELA_CHEIA;
   if (size > 0 && buf == NULL) return ERR_BUF_INVALIDO;
-  if (size > MAX_MSG_SIZE || size < 0) return ERR_TAM_MSG_INVALIDO;
+  if (size > MAX_MSG_SIZE) return ERR_TAM_MSG_INVALIDO; /* size e unsigned: nunca e negativo */
+  if (type <= 0) return ERR_TIPO_INVALIDO;              /* 0 e reservado no msgrcv (qualquer tipo) */
 
   return 0;
 }
@@ -29,7 +29,8 @@ int check_msg_receive(int qid, const void *buf, unsigned size, int type) {
   if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
   if (!msg_queues[qid].used) return ERR_FILA_NAO_INICIALIZADA;
   if (buf == NULL) return ERR_BUF_INVALIDO;
-  if (size < 0) return ERR_TAM_MSG_INVALIDO;
+  if (type < 0) return ERR_TIPO_INVALIDO; /* 0 = qualquer tipo, > 0 = tipo especifico */
+  (void)size; /* comparado com o tamanho da mensagem em sys_msgrcv, depois de acha-la */
 
   return 0;
 }
@@ -56,13 +57,14 @@ int sys_msgget(int key) {
   }
 
   /* nao ha espacos livre na tabela: retorna erro */
-  return -1;
+  return ERR_TABELA_CHEIA;
 }
 
 // Essa funcao eh pra fechar uma fila que estava em uso (simples, considera que quando ela for aberta de novo seu conteudo vai ser substituido por isso so mexe na variavel used)
-// TODO: adicionar em messages.h
 int sys_msgclose(int qid) {
+  if (qid < 0 || qid >= MAX_MSG_QUEUES) return ERR_QID_INVALIDO;
   msg_queues[qid].used = 0;
+  return 0;
 }
 
 int sys_msgsnd(int qid, const void *buf, unsigned size, int type) {
@@ -124,55 +126,3 @@ int sys_msgrcv(int qid, void *buf, unsigned size, int type) {
 
   return m.size;
 }
-
-/*
- * ESPECIFICACAO: msgsnd / msgrcv
- *
- * A fila e circular e FIFO: msgsnd insere no tail (fim), msgrcv retira
- * do head (inicio, mensagem mais antiga).
- *
- * O parametro 'size' tem papel diferente em cada chamada:
- *   - msgsnd: tamanho da mensagem enviada (0 <= size <= MAX_MSG_SIZE).
- *   - msgrcv: capacidade do buffer que vai receber a mensagem.
- * Toda mensagem tem no maximo MAX_MSG_SIZE (64) bytes, entao quem recebe
- * com um buffer de MAX_MSG_SIZE bytes nunca cai em "buffer pequeno".
- *
- * ---------------------------------------------------------------------
- * int sys_msgsnd(int qid, const void *buf, unsigned size, int type)
- *
- * Insere uma mensagem no fim da fila qid. Retorna 0 em caso de sucesso.
- *
- * Erros:
- *   - qid invalido: qid < 0, qid >= MAX_MSG_QUEUES ou fila nao criada
- *     por msgget (used == 0).
- *   - fila cheia: count == MAX_MSG.
- *   - mensagem grande: size > MAX_MSG_SIZE.
- *   - buf NULL com size > 0. (size == 0 e permitido: mensagem vazia,
- *     so o type carrega informacao.)
- *   - type <= 0: type deve ser positivo, pois 0 e reservado no msgrcv.
- *
- * ---------------------------------------------------------------------
- * int sys_msgrcv(int qid, void *buf, unsigned size, int type)
- *
- * Retira uma mensagem da fila qid e copia para buf.
- * Retorna o numero de bytes copiados (o receptor precisa disso, pois
- * 'size' e a capacidade do buffer, nao o tamanho da mensagem).
- *
- * Selecao pelo type:
- *   - type == 0: retira a primeira mensagem da fila (qualquer tipo).
- *   - type > 0:  retira a primeira (mais antiga) mensagem daquele tipo.
- *     Pode estar no meio da fila: as seguintes sao deslocadas para
- *     fechar o buraco. (Versao minima pode implementar so type == 0.)
- *
- * Erros:
- *   - qid invalido: mesma checagem do msgsnd.
- *   - buf NULL.
- *   - fila vazia ou nenhuma mensagem do type pedido. Por enquanto nao
- *     bloqueia: retorna erro na hora (bloquear depende do scheduler).
- *   - buffer pequeno: size < tamanho da mensagem. Retorna erro e a
- *     mensagem continua na fila (nao trunca).
- *
- * ---------------------------------------------------------------------
- * PENDENCIA: validar se buf aponta para memoria do proprio processo
- * (nao NULL nao basta; poderia apontar para memoria do kernel).
- */

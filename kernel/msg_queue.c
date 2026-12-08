@@ -22,7 +22,7 @@ int msgq_insert(struct msg_queue *q, const struct msg *m) {
 
 int msgq_find(struct msg_queue *q, int type) {
   if (q->count <= 0) return ERR_FILA_VAZIA;
-  for (int i = 0; i < q->count; i++) {
+  for (unsigned i = 0; i < q->count; i++) {
     int msg_index = (q->head + i) % MAX_MSG;
     if (q->msgs[msg_index].type == type) {
       return msg_index;

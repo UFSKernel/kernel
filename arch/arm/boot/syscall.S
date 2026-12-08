@@ -7,6 +7,10 @@
 .equ SYS_READ, 4
 .equ SYS_WRITE, 5
 .equ SYS_WAITPID, 6
+.equ SYS_MSGGET, 7
+.equ SYS_MSGSND, 8
+.equ SYS_MSGRCV, 9
+.equ SYS_MSGCLOSE, 10
 .text
 
 
@@ -69,6 +73,43 @@ write:
 waitpid:
     push {r7, lr}
     mov r7, #SYS_WAITPID
+    SVC #0
+    pop {r7, pc}
+
+
+// chamadas de mensagens (IPC)
+.global msgget
+.type msgget, %function
+msgget:
+    push {r7, lr}
+    mov r7, #SYS_MSGGET
+    SVC #0
+    pop {r7, pc}
+
+
+.global msgsnd
+.type msgsnd, %function
+msgsnd:
+    push {r7, lr}
+    mov r7, #SYS_MSGSND
+    SVC #0
+    pop {r7, pc}
+
+
+.global msgrcv
+.type msgrcv, %function
+msgrcv:
+    push {r7, lr}
+    mov r7, #SYS_MSGRCV
+    SVC #0
+    pop {r7, pc}
+
+
+.global msgclose
+.type msgclose, %function
+msgclose:
+    push {r7, lr}
+    mov r7, #SYS_MSGCLOSE
     SVC #0
     pop {r7, pc}
 
