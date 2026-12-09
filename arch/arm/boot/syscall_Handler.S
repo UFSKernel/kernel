@@ -114,6 +114,7 @@ shm_unmap_handler:
 shm_destroy_handler:
     push {lr}
     bl sys_shm_destroy
+    pop {pc}
     
 msgget_handler:
     push {lr}
