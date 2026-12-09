@@ -2,6 +2,8 @@
 #include <syscall.h>
 #include <stringutils.h>
 #include <stdio.h>
+#include <sem.h>
+#include <shm.h>
 #include <messages.h>
 
 program program_table[] = {
@@ -14,6 +16,8 @@ program program_table[] = {
     {"exit", "Desliga o sistema.", prog_exit},
     {"help", "Imprime os comandos do sistema.", prog_help},
     {"evento", "Imprime o visual de evento do UFSKernel.", prog_evento},
+    {"semaphores", "Mostra uma conversa entre um processo produtor e processos consumidores utilizando o mecanismo de IPC 'Semáforos'.", prog_sem},
+    {"sharedmemory", "Mostra a interação de 2 processos por meio do mecanismo de IPC 'Shared Memory'.", prog_shm},
     {"prodcons", "Produtor-consumidor com fila de mensagens (opcional: n itens).", prog_prodcons},
     {0, 0, 0}
 };
@@ -264,6 +268,168 @@ void prog_evento(int argc, char** argv) {
     }
 
     puts("\\_____________________________________________________________________/\n");
+}
+
+
+
+void prog_sem(int argc, char** argv){
+    (void)argc; (void)argv;
+
+    puts("Um processo produtor cria um semáforo 'Semaforo1'.\n");
+    sleep(3000);
+
+    sem_t* semaforo = sem_open("Semaforo1", SEM_CREATE, 0);
+    puts("Semáforo criado!\n");
+    sleep(3000);
+
+    puts("Agora o processo produtor cria 3 processos filhos consumidores.\n");
+
+    int pid1 = fork();
+    if(!pid1){
+        char *consumidor = "consumidor1";
+
+        sem_t* semfilho1 = sem_open("Semaforo1", 0, 0);
+        printf("Processo %s se conecta ao semáforo 'Semaforo1'.\n", consumidor);
+
+        for(int i = 0; i < 3; i++){
+            sleep(2000);
+
+            printf("Processo %s aguarda no semáforo...\n", consumidor);
+            sem_wait(semfilho1);
+            printf("Processo %s ganha a vez!\n", consumidor);
+
+            sleep(1000);
+            printf("Processo %s trabalhando...\n", consumidor);
+
+            sleep(6000);
+            printf("Processo %s consumiu e produziu: %d vezes!\n", consumidor, i+1);
+        }
+
+        sleep(3000);
+        printf("Processo %s finalizou todo o trabalho.\n", consumidor);
+        exit();
+    }
+
+    int pid2 = fork();
+    if(!pid2){
+        char *consumidor = "consumidor2";
+
+        sem_t* semfilho2 = sem_open("Semaforo1", 0, 0);
+        printf("Processo %s se conecta ao semáforo 'Semaforo1'.\n", consumidor);
+
+        for(int i = 0; i < 3; i++){
+            sleep(2000);
+
+            printf("Processo %s aguarda no semáforo...\n", consumidor);
+            sem_wait(semfilho2);
+            printf("Processo %s ganha a vez!\n", consumidor);
+
+            sleep(1000);
+            printf("Processo %s trabalhando...\n", consumidor);
+
+            sleep(9000);
+            printf("Processo %s consumiu e produziu: %d vezes!\n", consumidor, i+1);
+        }
+
+        sleep(3000);
+        printf("Processo %s finalizou todo o trabalho.\n", consumidor);
+        exit();
+    }
+
+    int pid3 = fork();
+    if(!pid3){
+        char *consumidor = "consumidor3";
+
+        sem_t* semfilho3 = sem_open("Semaforo1", 0, 0);
+        printf("Processo %s se conecta ao semáforo 'Semaforo1'.\n", consumidor);
+
+        for(int i = 0; i < 3; i++){
+            sleep(2000);
+
+            printf("Processo %s aguarda no semáforo...\n", consumidor);
+            sem_wait(semfilho3);
+            printf("Processo %s ganha a vez!\n", consumidor);
+
+            sleep(1000);
+            printf("Processo %s trabalhando...\n", consumidor);
+            sleep(10000);
+
+            printf("Processo %s consumiu e produziu: %d vezes!\n", consumidor, i+1);
+        }
+
+        sleep(3000);
+        printf("Processo %s finalizou todo o trabalho.\n", consumidor);
+        exit();
+    }
+
+    for(int i = 0; i < 9; i++){
+        sleep(5000);
+        puts("Produtor produziu um produto!\n");
+        sem_post(semaforo);
+    }
+    puts("Processo produtor terminou todo o trabalho!\n");    
+
+    waitpid(pid1); waitpid(pid2); waitpid(pid3);
+
+    sem_destroy(semaforo);
+
+    puts("Programa encerrando.\n");
+    exit();
+}
+
+void prog_shm(int argc, char** argv){
+    (void)argc; (void)argv;
+
+    puts("Dois processos irão acessar a mesma região de memória...\n");
+    sleep(3000);
+    puts("Um deles escreve uma mensagem em um endereço, e quando finaliza sinaliza em um endereço da memória compartilhada com um caractere especial\n");
+    sleep(4000);
+    puts("O outro processo aguarda pela sinalização, e quando a identifica ele imprime a mensagem escrita pelo primeiro processo\n");    
+    sleep(4000);
+
+    shm_create("mem1", SHM_CREATE, 3000);
+    puts("Processo 1 cria o espaço de memória compartilhada e obtém acesso!\n");
+    sleep(3000);
+
+    char* inicio1 = (char*)shm_map("mem1", 0, 3000);
+    
+    int pid = fork();
+    if(!pid){
+        char* inicio2 = shm_map("mem1", 0, 3000);
+        puts("Processo 2 obtém acesso!\n");
+        sleep(3000);
+        while(inicio2[27] != '*'){
+            puts("Processo 2 esperando...\n");
+            sleep(3000);
+        }
+        puts("Processo 2 identificou o caractere!\n");
+        sleep(3000);
+        puts("Imprimindo mensagem:\n");
+        sleep(3000);
+        printf("%s\n", inicio2);
+        sleep(3000);
+        puts("Fim!\n");
+        exit();
+    }
+
+    int count = 5;
+    for(char i = 'a'; i <= 'z'; i++){
+        if(count++ == 5){
+            count = 0;
+            puts("Processo 1 escrevendo...\n");
+            sleep(2000);
+        }
+        *inicio1++ = i;
+    }
+
+    *inicio1++ = '\0';
+    *inicio1 = '*';
+    
+    puts("Processo 1 terminou!\n");
+
+    waitpid(pid);
+    shm_destroy("mem1");
+    exit();
 }
 
 void prog_shell(int argc, char** argv) {

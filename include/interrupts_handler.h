@@ -9,6 +9,7 @@ typedef void (*isr_t)(void);
 
 void init_gic(void);
 void enable_cpu_interrupts(void);
+void disable_cpu_interrupts(void);
 void setup_core_for_irq(void);
 
 // API para os outros módulos
