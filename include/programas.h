@@ -16,9 +16,13 @@ void prog_init_idle(int argc, char** argv);
 void prog_count(int argc, char** argv);
 void prog_prime(int argc, char** argv);
 void prog_multitask(int argc, char** argv);
+void prog_memcpy(int argc, char** argv);
 void prog_exit(int argc, char** argv);
 void prog_help(int argc, char** argv);
 void prog_evento(int argc, char** argv);
+void prog_sem(int argc, char** argv);
+void prog_shm(int argc, char** argv);
+void prog_prodcons(int argc, char** argv);
 void prog_shell(int argc, char** argv);
 
 #endif

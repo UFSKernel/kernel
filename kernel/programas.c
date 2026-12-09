@@ -2,6 +2,9 @@
 #include <syscall.h>
 #include <stringutils.h>
 #include <stdio.h>
+#include <sem.h>
+#include <shm.h>
+#include <messages.h>
 
 program program_table[] = {
     {"programa1", "Imprime texto de teste várias vezes na tela.", programa1},
@@ -9,9 +12,13 @@ program program_table[] = {
     {"count", "Conta de 1 até o número passado como argumento.", prog_count},
     {"prime", "Imprime os n primeiros números primos.", prog_prime},
     {"multitask", "Exemplo de paralelismo.", prog_multitask},
+    {"memcopy", "Copia conteúdo do argumento para uma variável.", prog_memcpy},
     {"exit", "Desliga o sistema.", prog_exit},
     {"help", "Imprime os comandos do sistema.", prog_help},
     {"evento", "Imprime o visual de evento do UFSKernel.", prog_evento},
+    {"semaphores", "Mostra uma conversa entre um processo produtor e processos consumidores utilizando o mecanismo de IPC 'Semáforos'.", prog_sem},
+    {"sharedmemory", "Mostra a interação de 2 processos por meio do mecanismo de IPC 'Shared Memory'.", prog_shm},
+    {"prodcons", "Produtor-consumidor com fila de mensagens (opcional: n itens).", prog_prodcons},
     {0, 0, 0}
 };
 
@@ -120,6 +127,107 @@ void prog_multitask(int argc, char** argv) {
     exit();
 }
 
+void prog_memcpy(int argc, char** argv) {
+    if (argc < 2) {
+        puts("Esse programa espera pelo menos um argumento.\n");
+        puts("OBS: Todo conteúdo após o comando será copiado para uma variável.\n");
+        exit();
+    }
+
+    char copia[100];
+    size_t usados = 0;
+    copia[0] = '\0';
+    printf("Antes da cópia: %s\n", copia);
+
+    for (int i = 1; i < argc; i++) {
+        size_t n = (size_t)strlen(argv[i]);
+        size_t separador = (i > 1);
+
+        if (usados + separador + n >= sizeof copia) {
+            puts("Argumentos não cabem em copia.\n");
+            return;
+        }
+
+        if (separador) copia[usados++] = ' ';
+        memcpy(copia + usados, argv[i], n);
+        usados += n;
+    }
+
+    copia[usados] = '\0';
+    printf("Depois da cópia: %s\n", copia);
+}
+/* Produtor-consumidor com fila de mensagens.
+ *
+ * A fila de mensagens e o buffer limitado (MAX_MSG posicoes):
+ *   - o produtor (processo filho) envia n itens e, no fim, uma mensagem
+ *     de tipo PC_FIM avisando que acabou;
+ *   - o consumidor (processo pai) recebe os itens em ordem ate o PC_FIM.
+ * Como msgsnd/msgrcv nao bloqueiam, fila cheia (produtor) e fila vazia
+ * (consumidor) sao tratadas tentando de novo: e espera ocupada, ate o
+ * escalonador trocar de processo e o outro lado andar. */
+#define PC_CHAVE 1234
+#define PC_ITEM  1
+#define PC_FIM   2
+#define PC_PADRAO 30   /* mais que MAX_MSG, para o produtor encher a fila */
+
+void prog_prodcons(int argc, char** argv) {
+    int n = (argc >= 2) ? atoi(argv[1]) : PC_PADRAO;
+    if (n <= 0) n = PC_PADRAO;
+
+    int qid = msgget(PC_CHAVE);
+    if (qid < 0) {
+        printf("prodcons: msgget falhou (%d)\n", qid);
+        exit();
+    }
+    printf("prodcons: %d itens, fila %d com %d posicoes\n", n, qid, MAX_MSG);
+
+    volatile int pid = fork();
+    if (!pid) {
+        /* PRODUTOR */
+        int cheia = 0;
+        for (int item = 1; item <= n; item++) {
+            int r;
+            while ((r = msgsnd(qid, &item, sizeof(item), PC_ITEM)) == ERR_FILA_CHEIA) {
+                if (!cheia) {
+                    printf("   produtor: fila cheia, esperando o consumidor\n");
+                    cheia = 1;
+                }
+            }
+            if (r < 0) {
+                printf("   produtor: erro %d no msgsnd\n", r);
+                exit();
+            }
+            cheia = 0;
+            printf("   produtor: produziu %d\n", item);
+        }
+        while (msgsnd(qid, 0, 0, PC_FIM) == ERR_FILA_CHEIA);  /* mensagem vazia: so o tipo importa */
+        printf("   produtor: terminou\n");
+        exit();
+    }
+
+    /* CONSUMIDOR */
+    int item, r, recebidos = 0, esperado = 1, fora_de_ordem = 0;
+    while (1) {
+        r = msgrcv(qid, &item, sizeof(item), 0);
+        if (r == ERR_FILA_VAZIA) continue;     /* nada ainda: tenta de novo */
+        if (r < 0) {
+            printf("consumidor: erro %d no msgrcv\n", r);
+            break;
+        }
+        if (r == 0) break;                     /* mensagem vazia = PC_FIM */
+        printf("consumidor: consumiu %d\n", item);
+        if (item != esperado) fora_de_ordem = 1;
+        esperado++;
+        recebidos++;
+    }
+
+    waitpid(pid);
+    msgclose(qid);
+    printf("prodcons: %d de %d itens consumidos%s\n", recebidos, n,
+           fora_de_ordem ? ", FORA DE ORDEM" : ", em ordem");
+    exit();
+}
+
 void prog_exit(int argc, char** argv) {
     (void)argc; (void)argv;
     abort();
@@ -160,6 +268,168 @@ void prog_evento(int argc, char** argv) {
     }
 
     puts("\\_____________________________________________________________________/\n");
+}
+
+
+
+void prog_sem(int argc, char** argv){
+    (void)argc; (void)argv;
+
+    puts("Um processo produtor cria um semáforo 'Semaforo1'.\n");
+    sleep(3000);
+
+    sem_t* semaforo = sem_open("Semaforo1", SEM_CREATE, 0);
+    puts("Semáforo criado!\n");
+    sleep(3000);
+
+    puts("Agora o processo produtor cria 3 processos filhos consumidores.\n");
+
+    int pid1 = fork();
+    if(!pid1){
+        char *consumidor = "consumidor1";
+
+        sem_t* semfilho1 = sem_open("Semaforo1", 0, 0);
+        printf("Processo %s se conecta ao semáforo 'Semaforo1'.\n", consumidor);
+
+        for(int i = 0; i < 3; i++){
+            sleep(2000);
+
+            printf("Processo %s aguarda no semáforo...\n", consumidor);
+            sem_wait(semfilho1);
+            printf("Processo %s ganha a vez!\n", consumidor);
+
+            sleep(1000);
+            printf("Processo %s trabalhando...\n", consumidor);
+
+            sleep(6000);
+            printf("Processo %s consumiu e produziu: %d vezes!\n", consumidor, i+1);
+        }
+
+        sleep(3000);
+        printf("Processo %s finalizou todo o trabalho.\n", consumidor);
+        exit();
+    }
+
+    int pid2 = fork();
+    if(!pid2){
+        char *consumidor = "consumidor2";
+
+        sem_t* semfilho2 = sem_open("Semaforo1", 0, 0);
+        printf("Processo %s se conecta ao semáforo 'Semaforo1'.\n", consumidor);
+
+        for(int i = 0; i < 3; i++){
+            sleep(2000);
+
+            printf("Processo %s aguarda no semáforo...\n", consumidor);
+            sem_wait(semfilho2);
+            printf("Processo %s ganha a vez!\n", consumidor);
+
+            sleep(1000);
+            printf("Processo %s trabalhando...\n", consumidor);
+
+            sleep(9000);
+            printf("Processo %s consumiu e produziu: %d vezes!\n", consumidor, i+1);
+        }
+
+        sleep(3000);
+        printf("Processo %s finalizou todo o trabalho.\n", consumidor);
+        exit();
+    }
+
+    int pid3 = fork();
+    if(!pid3){
+        char *consumidor = "consumidor3";
+
+        sem_t* semfilho3 = sem_open("Semaforo1", 0, 0);
+        printf("Processo %s se conecta ao semáforo 'Semaforo1'.\n", consumidor);
+
+        for(int i = 0; i < 3; i++){
+            sleep(2000);
+
+            printf("Processo %s aguarda no semáforo...\n", consumidor);
+            sem_wait(semfilho3);
+            printf("Processo %s ganha a vez!\n", consumidor);
+
+            sleep(1000);
+            printf("Processo %s trabalhando...\n", consumidor);
+            sleep(10000);
+
+            printf("Processo %s consumiu e produziu: %d vezes!\n", consumidor, i+1);
+        }
+
+        sleep(3000);
+        printf("Processo %s finalizou todo o trabalho.\n", consumidor);
+        exit();
+    }
+
+    for(int i = 0; i < 9; i++){
+        sleep(5000);
+        puts("Produtor produziu um produto!\n");
+        sem_post(semaforo);
+    }
+    puts("Processo produtor terminou todo o trabalho!\n");    
+
+    waitpid(pid1); waitpid(pid2); waitpid(pid3);
+
+    sem_destroy(semaforo);
+
+    puts("Programa encerrando.\n");
+    exit();
+}
+
+void prog_shm(int argc, char** argv){
+    (void)argc; (void)argv;
+
+    puts("Dois processos irão acessar a mesma região de memória...\n");
+    sleep(3000);
+    puts("Um deles escreve uma mensagem em um endereço, e quando finaliza sinaliza em um endereço da memória compartilhada com um caractere especial\n");
+    sleep(4000);
+    puts("O outro processo aguarda pela sinalização, e quando a identifica ele imprime a mensagem escrita pelo primeiro processo\n");    
+    sleep(4000);
+
+    shm_create("mem1", SHM_CREATE, 3000);
+    puts("Processo 1 cria o espaço de memória compartilhada e obtém acesso!\n");
+    sleep(3000);
+
+    char* inicio1 = (char*)shm_map("mem1", 0, 3000);
+    
+    int pid = fork();
+    if(!pid){
+        char* inicio2 = shm_map("mem1", 0, 3000);
+        puts("Processo 2 obtém acesso!\n");
+        sleep(3000);
+        while(inicio2[27] != '*'){
+            puts("Processo 2 esperando...\n");
+            sleep(3000);
+        }
+        puts("Processo 2 identificou o caractere!\n");
+        sleep(3000);
+        puts("Imprimindo mensagem:\n");
+        sleep(3000);
+        printf("%s\n", inicio2);
+        sleep(3000);
+        puts("Fim!\n");
+        exit();
+    }
+
+    int count = 5;
+    for(char i = 'a'; i <= 'z'; i++){
+        if(count++ == 5){
+            count = 0;
+            puts("Processo 1 escrevendo...\n");
+            sleep(2000);
+        }
+        *inicio1++ = i;
+    }
+
+    *inicio1++ = '\0';
+    *inicio1 = '*';
+    
+    puts("Processo 1 terminou!\n");
+
+    waitpid(pid);
+    shm_destroy("mem1");
+    exit();
 }
 
 void prog_shell(int argc, char** argv) {
