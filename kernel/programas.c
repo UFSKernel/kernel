@@ -40,8 +40,8 @@ void socket_listen(int argc, char** argv){
     
 
     volatile unsigned bytes_lidos = 0;
-    int id = atoi(argv[argc-1]);
-    bytes_lidos = recv(id, m, 40);
+    int porta = atoi(argv[argc-1]);
+    bytes_lidos = recv(porta, m, 40);
 
     if(bytes_lidos > 0){
 

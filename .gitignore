@@ -8,3 +8,7 @@ build/
 # executável final
 *.elf
 *.img
+
+
+# arquivo pcap
+*.pcap
