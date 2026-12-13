@@ -24,5 +24,7 @@ void prog_sem(int argc, char** argv);
 void prog_shm(int argc, char** argv);
 void prog_prodcons(int argc, char** argv);
 void prog_shell(int argc, char** argv);
+void socket_listen(int argc, char** argv);
+void socket_send(int argc, char** argv);
 
 #endif

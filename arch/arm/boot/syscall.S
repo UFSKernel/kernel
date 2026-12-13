@@ -20,6 +20,9 @@
 .equ SYS_MSGSND, 17
 .equ SYS_MSGRCV, 18
 .equ SYS_MSGCLOSE, 19
+.equ SYS_SOCKET, 20
+.equ SYS_RECV, 21
+.equ SYS_SEND, 22
 .text
 
 
@@ -192,6 +195,27 @@ msgrcv:
 msgclose:
     push {r7, lr}
     mov r7, #SYS_MSGCLOSE
+.global socket
+.type socket, %function
+socket:
+    push {r7, lr}
+    mov r7, #SYS_SOCKET
+    SVC #0
+    pop {r7, pc} 
+
+.global recv
+.type recv, %function
+recv:
+    push {r7, lr}
+    mov r7, #SYS_RECV
+    SVC #0
+    pop {r7, pc}
+
+.global send
+.type send, %function
+send:
+    push {r7, lr}
+    mov r7, #SYS_SEND
     SVC #0
     pop {r7, pc}
 

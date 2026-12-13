@@ -5,6 +5,7 @@
 #include <sem.h>
 #include <shm.h>
 #include <messages.h>
+#include <virtio.h>
 
 program program_table[] = {
     {"programa1", "Imprime texto de teste várias vezes na tela.", programa1},
@@ -19,6 +20,8 @@ program program_table[] = {
     {"semaphores", "Mostra uma conversa entre um processo produtor e processos consumidores utilizando o mecanismo de IPC 'Semáforos'.", prog_sem},
     {"sharedmemory", "Mostra a interação de 2 processos por meio do mecanismo de IPC 'Shared Memory'.", prog_shm},
     {"prodcons", "Produtor-consumidor com fila de mensagens (opcional: n itens).", prog_prodcons},
+    {"rede1", "teste de rede, use um numero de porta como argumento e envie algo para ela.", socket_listen},
+    {"rede2", "teste de rede, envia uma mensagem padrão atravez da rede para o endereço local.", socket_send},
     {0, 0, 0}
 };
 
@@ -33,6 +36,48 @@ void prog_init_idle(int argc, char** argv) {
         // TODO: wait for interrupt, por enquanto CPU fica em 100% aqui
     }
 }
+
+
+void socket_listen(int argc, char** argv){
+    (void)argv;
+     
+    if(argc>1){
+
+    char m[65];
+    
+
+    volatile unsigned bytes_lidos = 0;
+    int porta = atoi(argv[argc-1]);
+    bytes_lidos = recv(porta, m, 40);
+
+    if(bytes_lidos > 0){
+
+            printf("Chegou algo.\n");
+
+            m[bytes_lidos] = 0;
+            puts(m);
+            
+    }
+    else
+        printf("Chegou nada.\n");
+    }
+
+    exit();
+}
+
+void socket_send(int argc, char** argv){
+    (void)argc; (void)argv;
+
+    char m[] = "Mensagem enviada do UFSKernel!";
+
+    send(0, m, sizeof(m));
+
+    exit();
+}
+
+
+
+
 
 void programa1(int argc, char** argv) {
     (void)argc; (void)argv;

@@ -26,5 +26,8 @@ int msgget(int key);
 int msgsnd(int qid, const void *buf, unsigned size, int type);
 int msgrcv(int qid, void *buf, unsigned size, int type);
 int msgclose(int qid);
+int socket(unsigned short porta);
+unsigned recv(int sock_id, void *buffer_user, unsigned tam_max);
+int send(int sock_id, void *buffer_user, unsigned len);
 
 #endif // SYSCALL_H

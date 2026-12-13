@@ -34,6 +34,9 @@ Syscall_Table:
     .word msgsnd_handler
     .word msgrcv_handler
     .word msgclose_handler
+    .word socket_handler
+    .word recv_handler
+    .word send_handler
 
 
 abort_handler:
@@ -135,6 +138,21 @@ msgclose_handler:
     push {lr}
     bl sys_msgclose
     pop {pc}
+socket_handler:
+    push {lr}
+    bl sys_socket
+    pop {pc}
+
+recv_handler:
+    push {lr}
+    bl sys_recv
+    pop {pc}
+
+send_handler:
+    push {lr}
+    bl sys_send
+    pop {pc}
+
 
 .global syscall_Handler
 .type syscall_Handler, %function
@@ -142,7 +160,7 @@ msgclose_handler:
 
 .align 2
 syscall_Handler:
-    cmp r7, #20                    @ 20 é a quantidade de syscalls (0 a 19)
+    cmp r7, #23                     @ 23 é a quantidade de syscalls (0 a 22)
     bhs syscall_end                @ Branch se Higher or Same para o fim
 
     @ usa r12 e nao r3: r0-r3 carregam os argumentos (msgsnd/msgrcv usam 4)
