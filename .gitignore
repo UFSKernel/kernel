@@ -9,6 +9,7 @@ build/
 *.elf
 *.img
 
+include/output/*
 
 # arquivo pcap
 *.pcap

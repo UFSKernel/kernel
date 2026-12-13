@@ -21,6 +21,19 @@ Syscall_Table:
     .word read_handler
     .word write_handler
     .word waitpid_handler
+    .word sleep_handler
+    .word sem_open_handler
+    .word sem_post_handler
+    .word sem_wait_handler
+    .word sem_destroy_handler
+    .word shm_create_handler
+    .word shm_map_handler
+    .word shm_unmap_handler
+    .word shm_destroy_handler
+    .word msgget_handler
+    .word msgsnd_handler
+    .word msgrcv_handler
+    .word msgclose_handler
     .word socket_handler
     .word recv_handler
     .word send_handler
@@ -61,6 +74,70 @@ waitpid_handler:
     bl sys_waitpid
     pop {pc}
 
+sleep_handler:
+    push {lr}
+    bl sys_sleep
+    pop {pc}   
+
+sem_open_handler:
+    push {lr}
+    bl sys_sem_open
+    pop {pc}
+   
+sem_post_handler:
+    push {lr}
+    bl sys_sem_post
+    pop {pc}
+
+sem_wait_handler:
+    push {lr}
+    bl sys_sem_wait
+    pop {pc}
+
+sem_destroy_handler:
+    push {lr}
+    bl sys_sem_destroy
+    pop {pc}
+
+shm_create_handler:
+    push {lr}
+    bl sys_shm_create
+    pop {pc}
+
+shm_map_handler:
+    push {lr}
+    bl sys_shm_map
+    pop {pc}
+
+shm_unmap_handler:
+    push {lr}
+    bl sys_shm_unmap
+    pop {pc}
+
+shm_destroy_handler:
+    push {lr}
+    bl sys_shm_destroy
+    pop {pc}
+    
+msgget_handler:
+    push {lr}
+    bl sys_msgget
+    pop {pc}
+
+msgsnd_handler:
+    push {lr}
+    bl sys_msgsnd
+    pop {pc}
+
+msgrcv_handler:
+    push {lr}
+    bl sys_msgrcv
+    pop {pc}
+
+msgclose_handler:
+    push {lr}
+    bl sys_msgclose
+    pop {pc}
 socket_handler:
     push {lr}
     bl sys_socket
@@ -83,12 +160,13 @@ send_handler:
 
 .align 2
 syscall_Handler:
-    cmp r7, #10                     @ 10 é a quantidade de syscalls (0 a 9)
+    cmp r7, #23                     @ 23 é a quantidade de syscalls (0 a 22)
     bhs syscall_end                @ Branch se Higher or Same para o fim
 
-    ldr r3, =Syscall_Table         @ carrega a tabela
-    ldr r3, [r3, r7, LSL #2]       @ calcula o endereço lendo o R7 (R7 * 4)
-    bx r3                          @ pula para o handler
+    @ usa r12 e nao r3: r0-r3 carregam os argumentos (msgsnd/msgrcv usam 4)
+    ldr r12, =Syscall_Table        @ carrega a tabela
+    ldr r12, [r12, r7, LSL #2]     @ calcula o endereço lendo o R7 (R7 * 4)
+    bx r12                         @ pula para o handler
 
 syscall_end:
     bx lr
